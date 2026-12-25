@@ -7,6 +7,7 @@ button.on{background:#ffb7c9}</style>
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
 <script type="module">
 import * as T from 'three';
+import {GLTFLoader} from './GLTFLoader.js';
 const r=new T.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);
 r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;
 document.body.append(r.domElement);
@@ -45,9 +46,6 @@ const scr=box(.62,.42,.03,new T.MeshStandardMaterial({color:0xbfe3ff,emissive:0x
 box(1.5,2.5,.35,0x8a5f45,3.9,1.25,-2.95);
 for(let i=0;i<4;i++){box(1.34,.05,.3,0xa47455,3.9,.45+i*.58,-2.82);
 for(let j=0;j<7;j++)box(.13,.42,.2,[0xd96c6c,0x6ca8d9,0x8fd96c,0xf2c14e,0xb48fd9,0xf29b6c,0x6cd9c3][(i+j)%7],3.32+j*.19,.69+i*.58,-2.82)}
-// CRT tv on stand (dreamcore nostalgia)
-box(1.1,.75,.85,0x4a4a52,-3.6,.95,-1.2,.5);
-const tv=box(.88,.58,.05,new T.MeshStandardMaterial({color:0xcfe8ff,emissive:0x9fd0ff,emissiveIntensity:.8}),-3.42,.98,-.92,.5);
 box(1.2,.5,.9,0x9a6b4f,-3.6,.25,-1.2,.5);
 // standing fan, blades spin
 cyl(.3,.34,.06,0xdddddd,1.15,.03,.4);cyl(.035,.035,1.05,0xcccccc,1.15,.55,.4);
@@ -85,6 +83,23 @@ function setStatus(k){target=spots[k];
 document.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.s===k))}
 document.querySelectorAll('button').forEach(b=>b.onclick=()=>setStatus(b.dataset.s));
 setStatus('work');A.position.set(...spots.work[0].slice(0,3));B.position.set(...spots.work[1].slice(0,3));
+// real objects from dreamcore-train (public/bedroom/hardware.glb), assembled by node name
+new GLTFLoader().load('hardware.glb',g=>{
+const place=(name,x,y,z,h,ry=0)=>{const o=g.scene.getObjectByName(name);if(!o){console.log('missing',name);return}
+const bb=new T.Box3().setFromObject(o),size=bb.getSize(new T.Vector3()),c=bb.getCenter(new T.Vector3());
+const wrap=new T.Group();wrap.add(o);o.position.sub(c);o.position.y+=size.y/2;
+const k=h/Math.max(size.x,size.y,size.z);wrap.scale.setScalar(k);wrap.position.set(x,y,z);wrap.rotation.y=ry;
+wrap.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true}});
+s.add(wrap);console.log(name,'size',size.toArray().map(v=>v.toFixed(2)).join(','))};
+place('Desktop',2.25,.83,-2.62,.55,0);place('LCD',3.55,.83,-2.62,.55,0);
+place('Keyboard',2.9,.83,-2.2,.75,0);
+place('Boombox',-3.55,.5,-1.15,.8,.5);
+place('Speaker',-4.05,0,-2.5,.8,.4);place('Stereo',-3.0,0,-2.7,.7,.15);
+place('Console',.15,0,2.35,.5,-.4);place('Controller',.8,0,2.05,.28,-.8);
+place('Portable',-1.55,.72,1.1,.38,.35);
+place('RecordDeck',1.7,0,-2.75,.55,.2);
+
+window.__loaded=true});
 let t=0;
 function loop(){requestAnimationFrame(loop);t+=.016;fan.rotation.z+=.35;
 [[A,target[0]],[B,target[1]]].forEach(([g,p],i)=>{
