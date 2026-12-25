@@ -1,0 +1,99 @@
+<!doctype html><meta charset="utf-8"><title>Mini Dollhouse</title>
+<style>body{margin:0;background:#f3ede4;font-family:sans-serif}canvas{display:block}
+#ui{position:fixed;left:16px;bottom:16px;display:flex;gap:8px}
+button{border:0;border-radius:999px;padding:10px 18px;background:#fff;box-shadow:0 2px 10px #0002;cursor:pointer;font-size:15px}
+button.on{background:#ffb7c9}</style>
+<div id="ui"><button data-s="work">工作</button><button data-s="read">讀書</button><button data-s="sleep">睡覺</button><button data-s="bath">洗香香</button></div>
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+<script type="module">
+import * as T from 'three';
+const r=new T.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);
+r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;
+document.body.append(r.domElement);
+const s=new T.Scene();s.background=new T.Color(0xf3ede4);
+const cam=new T.OrthographicCamera(-7,7,4.4,-4.4,.1,100);cam.position.set(9,8,9);cam.lookAt(0,.6,0);
+// light: warm window sun + soft ambient (bake substitute: hemisphere bounce)
+const sun=new T.DirectionalLight(0xffe3b3,2.6);sun.position.set(-6,9,4);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-8;sun.shadow.camera.right=8;sun.shadow.camera.top=8;sun.shadow.camera.bottom=-8;s.add(sun);
+s.add(new T.HemisphereLight(0xfff4e0,0x8a6f55,.85));
+const M=(c,rough=.85)=>new T.MeshStandardMaterial({color:c,roughness:rough});
+const box=(w,h,d,c,x,y,z,ry=0)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),typeof c==='number'?M(c):c);
+m.position.set(x,y,z);m.rotation.y=ry;m.castShadow=m.receiveShadow=true;s.add(m);return m};
+const cyl=(rt,rb,h,c,x,y,z)=>{const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,24),M(c));
+m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;s.add(m);return m};
+// floor with real wood texture from dreamcore-train bedroom assets
+const wood=new T.TextureLoader().load('walnut_veneer_diff_2k.jpg');
+wood.wrapS=wood.wrapT=T.RepeatWrapping;wood.repeat.set(3,2);wood.colorSpace=T.SRGBColorSpace;
+box(9,.25,6.4,new T.MeshStandardMaterial({map:wood,roughness:.7}),0,-.12,0);
+const carpet=new T.TextureLoader().load('carpet.jpg');carpet.colorSpace=T.SRGBColorSpace;
+box(3.6,.04,2.6,new T.MeshStandardMaterial({map:carpet,roughness:1}),-.6,.02,.7);
+// walls (back + left, dollhouse cutaway)
+box(9,3.6,.18,0xf6ead8,0,1.8,-3.2);box(.18,3.6,6.4,0xefe0cc,-4.5,1.8,0);
+// window on back wall with glowing pane
+box(2.2,1.7,.06,new T.MeshStandardMaterial({color:0xfff2cf,emissive:0xffdf9e,emissiveIntensity:.9}),-2.4,2.1,-3.08);
+box(2.34,.08,.1,0xffffff,-2.4,2.98,-3.05);box(2.34,.08,.1,0xffffff,-2.4,1.22,-3.05);
+box(.08,1.8,.1,0xffffff,-2.4,2.1,-3.05);
+// sofa
+box(2.6,.55,1.05,0xd9a7b8,-.6,.42,1.15);box(2.6,.85,.28,0xc993a8,-.6,.95,1.58);
+box(.3,.75,1.05,0xc993a8,-1.95,.62,1.15);box(.3,.75,1.05,0xc993a8,.75,.62,1.15);
+// desk + two laptops (work: each own screen, side by side)
+box(2.8,.1,1.0,0x9a6b4f,2.9,.78,-2.45);
+[1.7,4.1].forEach(x=>{box(.08,.75,.9,0x7d563e,x,.38,-2.45)});
+[2.25,3.55].forEach(x=>{box(.62,.04,.44,0x333333,x,.85,-2.4);
+const scr=box(.62,.42,.03,new T.MeshStandardMaterial({color:0xbfe3ff,emissive:0x7fb8e8,emissiveIntensity:.7}),x,1.08,-2.6);scr.rotation.x=-.18});
+// bookshelf with colorful books
+box(1.5,2.5,.35,0x8a5f45,3.9,1.25,-2.95);
+for(let i=0;i<4;i++){box(1.34,.05,.3,0xa47455,3.9,.45+i*.58,-2.82);
+for(let j=0;j<7;j++)box(.13,.42,.2,[0xd96c6c,0x6ca8d9,0x8fd96c,0xf2c14e,0xb48fd9,0xf29b6c,0x6cd9c3][(i+j)%7],3.32+j*.19,.69+i*.58,-2.82)}
+// CRT tv on stand (dreamcore nostalgia)
+box(1.1,.75,.85,0x4a4a52,-3.6,.95,-1.2,.5);
+const tv=box(.88,.58,.05,new T.MeshStandardMaterial({color:0xcfe8ff,emissive:0x9fd0ff,emissiveIntensity:.8}),-3.42,.98,-.92,.5);
+box(1.2,.5,.9,0x9a6b4f,-3.6,.25,-1.2,.5);
+// standing fan, blades spin
+cyl(.3,.34,.06,0xdddddd,1.15,.03,.4);cyl(.035,.035,1.05,0xcccccc,1.15,.55,.4);
+const fan=new T.Group();fan.position.set(1.15,1.18,.4);s.add(fan);
+for(let i=0;i<3;i++){const b=new T.Mesh(new T.CircleGeometry(.34,20,0,1.5),
+new T.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.75,side:T.DoubleSide}));
+b.rotation.z=i*2.09;fan.add(b)}
+fan.rotation.y=.6;
+// bed corner + pink bath tub
+box(2.1,.35,1.2,0xffffff,-3.2,.25,2.3);box(2.1,.16,1.2,0xffc9d6,-3.2,.5,2.3);box(.55,.14,.8,0xffffff,-3.95,.62,2.3);
+const tub=cyl(.62,.5,.55,0xffd3de,3.7,.28,2.25);tub.scale.z=.72;
+cyl(.54,.54,.06,0xbfe8ff,3.7,.55,2.25).scale.z=.72;
+// characters: chibi girl (pink hair) + cream dog, toon-ish flat colors
+function girl(){const g=new T.Group();
+const dress=new T.Mesh(new T.ConeGeometry(.34,.72,20),M(0x3a3a44,.6));dress.position.y=.36;g.add(dress);
+const head=new T.Mesh(new T.SphereGeometry(.34,24,18),M(0xffe3d0,.55));head.position.y=.98;g.add(head);
+const hair=new T.Mesh(new T.SphereGeometry(.37,24,18),M(0xf2a7c3,.6));hair.position.set(0,1.05,-.07);hair.scale.set(1,1.08,1);g.add(hair);
+const face=new T.Mesh(new T.SphereGeometry(.32,24,18),M(0xffe3d0,.55));face.position.set(0,.97,.09);g.add(face);
+[-.12,.12].forEach(x=>{const e=new T.Mesh(new T.SphereGeometry(.045,10,8),M(0x222222,.4));e.position.set(x,1.0,.39);g.add(e)});
+g.traverse(o=>{o.castShadow=true});s.add(g);return g}
+function dog(){const g=new T.Group();
+const body=new T.Mesh(new T.SphereGeometry(.3,20,16),M(0xf5e6c8,.7));body.position.y=.34;body.scale.set(1,.85,1.15);g.add(body);
+const head=new T.Mesh(new T.SphereGeometry(.26,20,16),M(0xfaf0da,.7));head.position.set(0,.66,.22);g.add(head);
+[-.2,.2].forEach(x=>{const ear=new T.Mesh(new T.SphereGeometry(.11,12,10),M(0xe8cf9f,.7));ear.position.set(x,.82,.18);ear.scale.set(.7,1.3,.7);g.add(ear)});
+[-.09,.09].forEach(x=>{const e=new T.Mesh(new T.SphereGeometry(.04,10,8),M(0x222222,.4));e.position.set(x,.7,.46);g.add(e)});
+const nose=new T.Mesh(new T.SphereGeometry(.05,10,8),M(0x8a5a4a,.5));nose.position.set(0,.6,.47);g.add(nose);
+g.traverse(o=>{o.castShadow=true});s.add(g);return g}
+const A=girl(),B=dog();
+const spots={work:[[2.25,0,-1.55,Math.PI],[3.55,0,-1.55,Math.PI]],
+read:[[-1.25,.62,1.15,0],[.05,.62,1.15,0]],
+sleep:[[-3.5,.58,2.3,Math.PI/2],[-2.6,.58,2.3,Math.PI/2]],
+bath:[[3.7,.42,2.25,0],[2.75,0,2.25,.8]]};
+let target=spots.work;
+function setStatus(k){target=spots[k];
+document.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.s===k))}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>setStatus(b.dataset.s));
+setStatus('work');A.position.set(...spots.work[0].slice(0,3));B.position.set(...spots.work[1].slice(0,3));
+let t=0;
+function loop(){requestAnimationFrame(loop);t+=.016;fan.rotation.z+=.35;
+[[A,target[0]],[B,target[1]]].forEach(([g,p],i)=>{
+g.position.x+=(p[0]-g.position.x)*.045;g.position.z+=(p[2]-g.position.z)*.045;
+const gy=p[1]+Math.abs(Math.sin(t*7+i*2))*.05*(Math.hypot(p[0]-g.position.x,p[2]-g.position.z)>.08?1:.25);
+g.position.y+=(gy-g.position.y)*.12;
+let d=p[3]-g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));g.rotation.y+=d*.06});
+r.render(s,cam)}
+loop();
+addEventListener('resize',()=>{r.setSize(innerWidth,innerHeight)});
+window.__setStatus=setStatus;
+</script>
