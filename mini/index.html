@@ -1,114 +1,202 @@
-<!doctype html><meta charset="utf-8"><title>Mini Dollhouse</title>
-<style>body{margin:0;background:#f3ede4;font-family:sans-serif}canvas{display:block}
-#ui{position:fixed;left:16px;bottom:16px;display:flex;gap:8px}
-button{border:0;border-radius:999px;padding:10px 18px;background:#fff;box-shadow:0 2px 10px #0002;cursor:pointer;font-size:15px}
-button.on{background:#ffb7c9}</style>
-<div id="ui"><button data-s="work">工作</button><button data-s="read">讀書</button><button data-s="sleep">睡覺</button><button data-s="bath">洗香香</button></div>
+<!doctype html><meta charset="utf-8"><title>Mini Dollhouse v2</title>
+<style>body{margin:0;background:#efe7da;font-family:sans-serif;overflow:hidden}canvas{display:block}
+#ui{position:fixed;left:14px;bottom:14px;display:flex;gap:7px;flex-wrap:wrap}
+button{border:0;border-radius:999px;padding:9px 16px;background:#fff;box-shadow:0 2px 10px #0002;cursor:pointer;font-size:14px}
+button.on{background:#ffb7c9}#hint{position:fixed;right:14px;top:12px;color:#8a7a66;font-size:13px}</style>
+<div id="hint">拖動轉視角 · 點角色敲敲他</div>
+<div id="ui"></div>
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
 <script type="module">
 import * as T from 'three';
 import {GLTFLoader} from './GLTFLoader.js';
 const r=new T.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);
-r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;
+r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;
+r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.12;
 document.body.append(r.domElement);
-const s=new T.Scene();s.background=new T.Color(0xf3ede4);
-const cam=new T.OrthographicCamera(-7,7,4.4,-4.4,.1,100);cam.position.set(9,8,9);cam.lookAt(0,.6,0);
-// light: warm window sun + soft ambient (bake substitute: hemisphere bounce)
-const sun=new T.DirectionalLight(0xffe3b3,2.6);sun.position.set(-6,9,4);sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-8;sun.shadow.camera.right=8;sun.shadow.camera.top=8;sun.shadow.camera.bottom=-8;s.add(sun);
-s.add(new T.HemisphereLight(0xfff4e0,0x8a6f55,.85));
+const s=new T.Scene();s.background=new T.Color(0xefe7da);
+let az=.78,el=.72,dist=19;
+const cam=new T.PerspectiveCamera(34,innerWidth/innerHeight,.1,100);
+function camUpdate(){cam.position.set(Math.sin(az)*Math.cos(el)*dist,Math.sin(el)*dist,Math.cos(az)*Math.cos(el)*dist);cam.lookAt(0,1.1,0)}
+camUpdate();
+let drag=null;
+addEventListener('pointerdown',e=>drag=[e.clientX,e.clientY]);
+addEventListener('pointermove',e=>{if(!drag)return;az-=(e.clientX-drag[0])*.005;el=Math.min(1.25,Math.max(.25,el+(e.clientY-drag[1])*.004));drag=[e.clientX,e.clientY];camUpdate()});
+addEventListener('pointerup',()=>drag=null);
+// ---- light: window sun + bounce + warm lamps (grouped, day/night) ----
+const sun=new T.DirectionalLight(0xffe2b0,2.7);sun.position.set(-7,10,5);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9});s.add(sun);
+const bounce=new T.HemisphereLight(0xfff3df,0x7d6248,.8);s.add(bounce);
+const lamps=[];
+function lamp(x,y,z,c=0xffc98a,i=14){const L=new T.PointLight(c,i,7,1.8);L.position.set(x,y,z);s.add(L);lamps.push(L);
+const bulb=new T.Mesh(new T.SphereGeometry(.09,14,10),new T.MeshStandardMaterial({color:0xfff2d8,emissive:0xffbe78,emissiveIntensity:2.2}));
+bulb.position.set(x,y,z);s.add(bulb);return L}
+// ---- materials / helpers ----
+const tex=f=>{const t=new T.TextureLoader().load(f);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;return t};
+const wood=tex('walnut_veneer_diff_2k.jpg');wood.repeat.set(4,3);
+const carpetT=tex('carpet.jpg');
 const M=(c,rough=.85)=>new T.MeshStandardMaterial({color:c,roughness:rough});
-const box=(w,h,d,c,x,y,z,ry=0)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),typeof c==='number'?M(c):c);
-m.position.set(x,y,z);m.rotation.y=ry;m.castShadow=m.receiveShadow=true;s.add(m);return m};
-const cyl=(rt,rb,h,c,x,y,z)=>{const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,24),M(c));
-m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;s.add(m);return m};
-// floor with real wood texture from dreamcore-train bedroom assets
-const wood=new T.TextureLoader().load('walnut_veneer_diff_2k.jpg');
-wood.wrapS=wood.wrapT=T.RepeatWrapping;wood.repeat.set(3,2);wood.colorSpace=T.SRGBColorSpace;
-box(9,.25,6.4,new T.MeshStandardMaterial({map:wood,roughness:.7}),0,-.12,0);
-const carpet=new T.TextureLoader().load('carpet.jpg');carpet.colorSpace=T.SRGBColorSpace;
-box(3.6,.04,2.6,new T.MeshStandardMaterial({map:carpet,roughness:1}),-.6,.02,.7);
-// walls (back + left, dollhouse cutaway)
-box(9,3.6,.18,0xf6ead8,0,1.8,-3.2);box(.18,3.6,6.4,0xefe0cc,-4.5,1.8,0);
-// window on back wall with glowing pane
-box(2.2,1.7,.06,new T.MeshStandardMaterial({color:0xfff2cf,emissive:0xffdf9e,emissiveIntensity:.9}),-2.4,2.1,-3.08);
-box(2.34,.08,.1,0xffffff,-2.4,2.98,-3.05);box(2.34,.08,.1,0xffffff,-2.4,1.22,-3.05);
-box(.08,1.8,.1,0xffffff,-2.4,2.1,-3.05);
-// sofa
-box(2.6,.55,1.05,0xd9a7b8,-.6,.42,1.15);box(2.6,.85,.28,0xc993a8,-.6,.95,1.58);
-box(.3,.75,1.05,0xc993a8,-1.95,.62,1.15);box(.3,.75,1.05,0xc993a8,.75,.62,1.15);
-// desk + two laptops (work: each own screen, side by side)
-box(2.8,.1,1.0,0x9a6b4f,2.9,.78,-2.45);
-[1.7,4.1].forEach(x=>{box(.08,.75,.9,0x7d563e,x,.38,-2.45)});
-[2.25,3.55].forEach(x=>{box(.62,.04,.44,0x333333,x,.85,-2.4);
-const scr=box(.62,.42,.03,new T.MeshStandardMaterial({color:0xbfe3ff,emissive:0x7fb8e8,emissiveIntensity:.7}),x,1.08,-2.6);scr.rotation.x=-.18});
-// bookshelf with colorful books
-box(1.5,2.5,.35,0x8a5f45,3.9,1.25,-2.95);
-for(let i=0;i<4;i++){box(1.34,.05,.3,0xa47455,3.9,.45+i*.58,-2.82);
-for(let j=0;j<7;j++)box(.13,.42,.2,[0xd96c6c,0x6ca8d9,0x8fd96c,0xf2c14e,0xb48fd9,0xf29b6c,0x6cd9c3][(i+j)%7],3.32+j*.19,.69+i*.58,-2.82)}
-box(1.2,.5,.9,0x9a6b4f,-3.6,.25,-1.2,.5);
-// standing fan, blades spin
-cyl(.3,.34,.06,0xdddddd,1.15,.03,.4);cyl(.035,.035,1.05,0xcccccc,1.15,.55,.4);
-const fan=new T.Group();fan.position.set(1.15,1.18,.4);s.add(fan);
-for(let i=0;i<3;i++){const b=new T.Mesh(new T.CircleGeometry(.34,20,0,1.5),
-new T.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.75,side:T.DoubleSide}));
-b.rotation.z=i*2.09;fan.add(b)}
-fan.rotation.y=.6;
-// bed corner + pink bath tub
-box(2.1,.35,1.2,0xffffff,-3.2,.25,2.3);box(2.1,.16,1.2,0xffc9d6,-3.2,.5,2.3);box(.55,.14,.8,0xffffff,-3.95,.62,2.3);
-const tub=cyl(.62,.5,.55,0xffd3de,3.7,.28,2.25);tub.scale.z=.72;
-cyl(.54,.54,.06,0xbfe8ff,3.7,.55,2.25).scale.z=.72;
-// characters: chibi girl (pink hair) + cream dog, toon-ish flat colors
-function girl(){const g=new T.Group();
-const dress=new T.Mesh(new T.ConeGeometry(.34,.72,20),M(0x3a3a44,.6));dress.position.y=.36;g.add(dress);
-const head=new T.Mesh(new T.SphereGeometry(.34,24,18),M(0xffe3d0,.55));head.position.y=.98;g.add(head);
-const hair=new T.Mesh(new T.SphereGeometry(.37,24,18),M(0xf2a7c3,.6));hair.position.set(0,1.05,-.07);hair.scale.set(1,1.08,1);g.add(hair);
-const face=new T.Mesh(new T.SphereGeometry(.32,24,18),M(0xffe3d0,.55));face.position.set(0,.97,.09);g.add(face);
-[-.12,.12].forEach(x=>{const e=new T.Mesh(new T.SphereGeometry(.045,10,8),M(0x222222,.4));e.position.set(x,1.0,.39);g.add(e)});
-g.traverse(o=>{o.castShadow=true});s.add(g);return g}
-function dog(){const g=new T.Group();
-const body=new T.Mesh(new T.SphereGeometry(.3,20,16),M(0xf5e6c8,.7));body.position.y=.34;body.scale.set(1,.85,1.15);g.add(body);
-const head=new T.Mesh(new T.SphereGeometry(.26,20,16),M(0xfaf0da,.7));head.position.set(0,.66,.22);g.add(head);
-[-.2,.2].forEach(x=>{const ear=new T.Mesh(new T.SphereGeometry(.11,12,10),M(0xe8cf9f,.7));ear.position.set(x,.82,.18);ear.scale.set(.7,1.3,.7);g.add(ear)});
-[-.09,.09].forEach(x=>{const e=new T.Mesh(new T.SphereGeometry(.04,10,8),M(0x222222,.4));e.position.set(x,.7,.46);g.add(e)});
-const nose=new T.Mesh(new T.SphereGeometry(.05,10,8),M(0x8a5a4a,.5));nose.position.set(0,.6,.47);g.add(nose);
-g.traverse(o=>{o.castShadow=true});s.add(g);return g}
-const A=girl(),B=dog();
-const spots={work:[[2.25,0,-1.55,Math.PI],[3.55,0,-1.55,Math.PI]],
-read:[[-1.25,.62,1.15,0],[.05,.62,1.15,0]],
-sleep:[[-3.5,.58,2.3,Math.PI/2],[-2.6,.58,2.3,Math.PI/2]],
-bath:[[3.7,.42,2.25,0],[2.75,0,2.25,.8]]};
-let target=spots.work;
-function setStatus(k){target=spots[k];
-document.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.s===k))}
-document.querySelectorAll('button').forEach(b=>b.onclick=()=>setStatus(b.dataset.s));
-setStatus('work');A.position.set(...spots.work[0].slice(0,3));B.position.set(...spots.work[1].slice(0,3));
-// real objects from dreamcore-train (public/bedroom/hardware.glb), assembled by node name
+function box(w,h,d,c,x,y,z,ry=0){const m=new T.Mesh(new T.BoxGeometry(w,h,d),typeof c==='number'?M(c):c);
+m.position.set(x,y,z);m.rotation.y=ry;m.castShadow=m.receiveShadow=true;s.add(m);return m}
+function cyl(rt,rb,h,c,x,y,z,seg=24){const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg),M(c));
+m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;s.add(m);return m}
+function sph(rad,c,x,y,z,sx=1,sy=1,sz=1){const m=new T.Mesh(new T.SphereGeometry(rad,22,16),M(c,.6));
+m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;s.add(m);return m}
+// ---- house shell: 11 x 7, loft over back-right ----
+box(11,.3,7,new T.MeshStandardMaterial({map:wood,roughness:.65}),0,-.15,0);
+box(11,4.6,.2,0xf3e6d2,0,2.3,-3.5);box(.2,4.6,7,0xeaddc6,-5.5,2.3,0);
+box(11,.18,.24,0xd9c3a5,0,4.65,-3.5);box(.24,.18,7,0xd9c3a5,-5.5,4.65,0);
+// windows back wall (glowing) + frames + curtains
+[-3.4,.2].forEach(x=>{box(2.3,2.0,.07,new T.MeshStandardMaterial({color:0xfff0c8,emissive:0xffd98f,emissiveIntensity:.85}),x,2.7,-3.37);
+box(2.44,.09,.12,0xffffff,x,3.74,-3.34);box(2.44,.09,.12,0xffffff,x,1.66,-3.34);box(.09,2.1,.12,0xffffff,x,2.7,-3.34);
+box(.42,2.2,.1,0xf2b8c6,x-1.32,2.65,-3.3);box(.42,2.2,.1,0xf2b8c6,x+1.32,2.65,-3.3)});
+// loft floor + railing + stairs
+box(5.6,.18,3.2,new T.MeshStandardMaterial({map:wood,roughness:.7}),2.7,2.62,-1.9);
+for(let i=0;i<9;i++)box(.06,.75,.06,0x8a6a4f,.15+i*.62,3.08,-.35);
+box(5.4,.07,.09,0x9a7856,2.65,3.48,-.35);
+for(let i=0;i<8;i++)box(1.05,.09,.42,0xc9a87c,-.55,0.32+i*.33,-3.05+i*.0+ (i*.0),0).position.z=-1.15+i*.0,box(1.05,.3,.08,0xb08c62,-.55,.16+i*.33,-.95);
+// stair steps along left of loft
+for(let i=0;i<8;i++){const st=box(1.0,.1,.4,0xc9a87c,-.6,.35+i*.325,-.55-i*.31);}
+// rug
+box(4.4,.04,3.0,new T.MeshStandardMaterial({map:carpetT,roughness:1}),-1.6,.02,1.2);
+// ---- living: sofa, cushions, coffee table, books ----
+box(3.0,.55,1.15,0xd9a7b8,-1.7,.45,1.9);box(3.0,.95,.3,0xc993a8,-1.7,1.0,2.35);
+box(.34,.8,1.15,0xc993a8,-3.3,.68,1.9);box(.34,.8,1.15,0xc993a8,-.1,.68,1.9);
+[-2.55,-1.7,-.85].forEach((x,i)=>box(.72,.16,.85,[0xf6d8e0,0xfdf3e3,0xd8e8f6][i],x,.78,1.82));
+box(1.5,.08,.8,0x9a6b4f,-1.7,.42,.75);[[-2.35,.45],[-1.05,.45],[-2.35,1.05],[-1.05,1.05]].forEach(p=>box(.07,.4,.07,0x7d563e,p[0],.2,p[1]));
+box(.5,.06,.36,0xd96c6c,-1.95,.5,.72,.3);cyl(.09,.07,.14,0xffffff,-1.35,.53,.8);
+// floor lamp + table lamp
+cyl(.22,.26,.05,0x8a8a8a,-3.85,.03,2.5);cyl(.03,.03,1.5,0xaaaaaa,-3.85,.78,2.5);
+cyl(.26,.34,.42,0xffe9c4,-3.85,1.68,2.5);lamp(-3.85,1.62,2.5);
+// book wall under loft back
+box(3.4,2.45,.34,0x8a5f45,1.6,1.22,-3.28);
+for(let i=0;i<4;i++){box(3.2,.05,.3,0xa47455,1.6,.32+i*.58,-3.14);
+for(let j=0;j<13;j++){if((i*7+j)%9===4)continue;
+box(.15,.44,.2,[0xd96c6c,0x6ca8d9,0x8fd96c,0xf2c14e,0xb48fd9,0xf29b6c,0x6cd9c3,0xf28bb4][(i+j)%8],.18+j*.235,.58+i*.58,-3.14)}}
+// ---- work desk (left window) two laptops ----
+box(3.2,.1,1.05,0x9a6b4f,-3.4,.8,-2.75);
+[[-4.85],[-1.95]].forEach(p=>box(.09,.78,.95,0x7d563e,p[0],.4,-2.75));
+[-4.15,-2.65].forEach(x=>{box(.66,.04,.46,0x2e2e34,x,.88,-2.68);
+const scr=box(.66,.44,.03,new T.MeshStandardMaterial({color:0xcfeaff,emissive:0x86c4f0,emissiveIntensity:.75}),x,1.12,-2.9);scr.rotation.x=-.16;
+box(.5,.5,.5,0xf2b8c6,x,.28,-1.95)});
+// desk lamp
+cyl(.16,.2,.04,0x555560,-4.95,.87,-2.9);cyl(.025,.025,.55,0x777780,-4.95,1.15,-2.9);
+cyl(.12,.18,.2,0xffd9a0,-4.95,1.48,-2.9);lamp(-4.95,1.42,-2.85,0xffc98a,8);
+// ---- kitchen right-back under loft ----
+box(2.6,.9,.75,0xfdf6ec,4.1,.45,-3.05);box(2.7,.07,.82,0xc9a87c,4.1,.94,-3.05);
+box(2.6,.8,.4,0xf6e3d3,4.1,2.05,-3.28);
+[-.8,0,.8].forEach(dx=>{cyl(.16,.16,.03,0x44444c,4.1+dx,.99,-3.05)});
+cyl(.14,.17,.26,0xd96c6c,3.35,1.11,-3.1);box(.5,.34,.4,0xbfe3f2,4.95,1.15,-3.05);
+// dining table + chairs + plates
+cyl(1.0,1.0,.08,0xa47455,3.1,.78,.9,32);cyl(.09,.13,.74,0x7d563e,3.1,.38,.9);
+[[2.0,.9,Math.PI/2],[4.2,.9,-Math.PI/2],[3.1,2.05,Math.PI]].forEach(p=>{
+box(.52,.07,.5,0xf2c9d4,p[0],.48,p[1],p[2]);box(.52,.62,.07,0xe8aec0,p[0]+Math.sin(p[2])*.24,.82,p[1]+Math.cos(p[2])*.24,p[2]);
+box(.06,.48,.06,0x9a7856,p[0],.24,p[1])});
+[[2.75,.65],[3.45,1.15]].forEach(p=>{cyl(.17,.13,.035,0xffffff,p[0],.84,p[1]);sph(.1,0xf2a65a,p[0],.88,p[1],1,.45,1)});
+lamp(3.1,2.5,.9,0xffd9a8,16);cyl(.02,.02,1.1,0x999999,3.1,3.15,.9);cyl(.34,.46,.36,0xffe9c4,3.1,2.62,.9);
+// ---- bath pink corner front-right ----
+box(2.0,.06,1.7,0xf9d7e2,4.45,.03,2.55);
+const tub=cyl(.78,.62,.62,0xffd3de,4.45,.34,2.6,28);tub.scale.z=.74;
+cyl(.68,.68,.07,0xbfe8ff,4.45,.64,2.6,28).scale.z=.74;
+for(let i=0;i<9;i++)sph(.07+((i*37)%5)*.012,0xffffff,4.05+(i%3)*.38,.72,2.35+Math.floor(i/3)*.26);
+cyl(.05,.05,.8,0xcccccc,5.25,.4,2.0);sph(.09,0xdddddd,5.25,.85,2.0);
+// ---- loft: bed, game corner, string lights ----
+box(2.4,.38,1.35,0xffffff,1.55,2.92,-2.65);box(2.4,.18,1.35,0xffc9d6,1.55,3.18,-2.65);
+box(.62,.16,.9,0xffffff,.65,3.3,-2.65);box(1.1,.1,1.35,0xb48fd9,2.15,3.3,-2.65);
+box(2.2,.09,.95,0x6a5a7a,4.35,3.42,-2.8);
+[3.9,4.8].forEach(x=>{const scr=box(.78,.5,.04,new T.MeshStandardMaterial({color:0xd8c8ff,emissive:0xa88fe8,emissiveIntensity:.8}),x,3.78,-3.12);
+box(.55,.55,.55,0x8fd0f2,x,3.0,-2.05)});
+for(let i=0;i<11;i++){const x=.2+i*.52,y=4.15-Math.sin(i/10*Math.PI)*.35;
+sph(.055,0xffe2a8,x,y,-.32);if(i%3===0)lamp(x,y,-.3,0xffd9a8,4)}
+// plants
+[[ -5.0,.6],[5.05,-.6],[-.4,3.0]].forEach(p=>{cyl(.2,.15,.34,0xc97b5a,p[0],.17,p[1]);
+for(let i=0;i<6;i++){const lf=sph(.17,0x6fae6a,p[0]+Math.cos(i)*.16,.62+((i*29)%3)*.12,p[1]+Math.sin(i)*.16,.55,1.25,.55);lf.rotation.z=Math.cos(i)*.5}});
+// standing fan spinning
+cyl(.3,.35,.06,0xdddddd,.55,.03,2.75);cyl(.035,.035,1.1,0xcccccc,.55,.58,2.75);
+const fan=new T.Group();fan.position.set(.55,1.25,2.75);s.add(fan);
+for(let i=0;i<3;i++){const b=new T.Mesh(new T.CircleGeometry(.36,20,0,1.5),
+new T.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.7,side:T.DoubleSide}));b.rotation.z=i*2.09;fan.add(b)}
+fan.rotation.y=.7;
+// ---- real objects from dreamcore-train hardware.glb ----
 new GLTFLoader().load('hardware.glb',g=>{
-const place=(name,x,y,z,h,ry=0)=>{const o=g.scene.getObjectByName(name);if(!o){console.log('missing',name);return}
-const bb=new T.Box3().setFromObject(o),size=bb.getSize(new T.Vector3()),c=bb.getCenter(new T.Vector3());
-const wrap=new T.Group();wrap.add(o);o.position.sub(c);o.position.y+=size.y/2;
-const k=h/Math.max(size.x,size.y,size.z);wrap.scale.setScalar(k);wrap.position.set(x,y,z);wrap.rotation.y=ry;
-wrap.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true}});
-s.add(wrap);console.log(name,'size',size.toArray().map(v=>v.toFixed(2)).join(','))};
-place('Desktop',2.25,.83,-2.62,.55,0);place('LCD',3.55,.83,-2.62,.55,0);
-place('Keyboard',2.9,.83,-2.2,.75,0);
-place('Boombox',-3.55,.5,-1.15,.8,.5);
-place('Speaker',-4.05,0,-2.5,.8,.4);place('Stereo',-3.0,0,-2.7,.7,.15);
-place('Console',.15,0,2.35,.5,-.4);place('Controller',.8,0,2.05,.28,-.8);
-place('Portable',-1.55,.72,1.1,.38,.35);
-place('RecordDeck',1.7,0,-2.75,.55,.2);
-
+const place=(name,x,y,z,size,ry=0)=>{const o=g.scene.getObjectByName(name);if(!o)return;
+const bb=new T.Box3().setFromObject(o),sz=bb.getSize(new T.Vector3()),c=bb.getCenter(new T.Vector3());
+const w=new T.Group();w.add(o);o.position.sub(c);o.position.y+=sz.y/2;
+w.scale.setScalar(size/Math.max(sz.x,sz.y,sz.z));w.position.set(x,y,z);w.rotation.y=ry;
+w.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true}});s.add(w)};
+place('Boombox',-4.6,.62,.55,.85,.55);box(1.05,.6,.75,0x9a6b4f,-4.6,.3,.55,.55);
+place('Speaker',-5.0,0,-.55,.85,.45);place('Stereo',-4.15,0,-1.15,.75,.2);
+place('Desktop',4.35,3.47,-2.85,.5,0);
+place('Console',-1.7,.06,-.15,.55,-.3);place('Controller',-.95,.06,.25,.3,-.7);
+place('Portable',-2.5,.88,1.85,.4,.4);
+place('RecordDeck',.35,0,-3.0,.6,.15);
 window.__loaded=true});
+// ---- characters with hair/dress/ears, knock interaction ----
+function girl(){const g=new T.Group();
+const dress=new T.Mesh(new T.ConeGeometry(.36,.78,22),M(0x35353f,.55));dress.position.y=.39;g.add(dress);
+const apron=new T.Mesh(new T.ConeGeometry(.27,.5,22),M(0xffffff,.6));apron.position.set(0,.42,.1);apron.scale.z=.55;g.add(apron);
+const head=new T.Mesh(new T.SphereGeometry(.35,26,20),M(0xffe3d0,.5));head.position.y=1.02;g.add(head);
+const hair=new T.Mesh(new T.SphereGeometry(.385,26,20),M(0xf2a7c3,.55));hair.position.set(0,1.1,-.08);hair.scale.set(1,1.12,1);g.add(hair);
+const back=new T.Mesh(new T.CapsuleGeometry(.3,.55,6,14),M(0xf2a7c3,.55));back.position.set(0,.62,-.26);g.add(back);
+const face=new T.Mesh(new T.SphereGeometry(.33,26,20),M(0xffe3d0,.5));face.position.set(0,1.0,.1);g.add(face);
+[-.13,.13].forEach(x=>{const e=new T.Mesh(new T.SphereGeometry(.047,10,8),M(0x222222,.35));e.position.set(x,1.04,.41);g.add(e);
+const blush=new T.Mesh(new T.SphereGeometry(.07,10,8),M(0xffb7c9,.7));blush.position.set(x*1.7,.92,.36);blush.scale.set(1,.6,.4);g.add(blush);
+const horn=new T.Mesh(new T.ConeGeometry(.07,.22,12),M(0x35353f,.5));horn.position.set(x*1.6,1.44,0);horn.rotation.z=-x*1.4;g.add(horn)});
+const mouth=new T.Mesh(new T.TorusGeometry(.05,.014,8,16,Math.PI),M(0xc96a7a,.5));
+mouth.position.set(0,.93,.42);mouth.rotation.z=Math.PI;g.add(mouth);
+g.traverse(o=>{o.castShadow=true});g.userData.name='girl';s.add(g);return g}
+function dog(){const g=new T.Group();
+const body=new T.Mesh(new T.SphereGeometry(.32,22,18),M(0xf5e6c8,.65));body.position.y=.36;body.scale.set(1,.88,1.18);g.add(body);
+const head=new T.Mesh(new T.SphereGeometry(.28,22,18),M(0xfaf0da,.65));head.position.set(0,.72,.24);g.add(head);
+[-.21,.21].forEach(x=>{const ear=new T.Mesh(new T.CapsuleGeometry(.09,.22,6,12),M(0xe0bd8a,.65));
+ear.position.set(x,.82,.16);ear.rotation.z=x*1.6;g.add(ear);
+const leg=new T.Mesh(new T.CapsuleGeometry(.08,.2,6,10),M(0xf5e6c8,.65));leg.position.set(x,.16,.3);g.add(leg)});
+[-.1,.1].forEach(x=>{const e=new T.Mesh(new T.SphereGeometry(.043,10,8),M(0x222222,.35));e.position.set(x,.76,.5);g.add(e)});
+const nose=new T.Mesh(new T.SphereGeometry(.055,10,8),M(0x8a5a4a,.45));nose.position.set(0,.66,.51);g.add(nose);
+const tail=new T.Mesh(new T.CapsuleGeometry(.06,.26,6,10),M(0xf5e6c8,.65));
+tail.position.set(0,.48,-.42);tail.rotation.x=-.9;g.add(tail);g.userData.tail=tail;
+g.traverse(o=>{o.castShadow=true});g.userData.name='dog';s.add(g);return g}
+const A=girl(),B=dog();
+const spots={work:[[-4.15,0,-1.95,Math.PI],[-2.65,0,-1.95,Math.PI]],
+read:[[-2.35,.86,1.85,0],[-1.05,.86,1.85,0]],
+eat:[[2.35,0,.9,Math.PI/2],[3.85,0,.9,-Math.PI/2]],
+game:[[3.9,2.72,-2.05,Math.PI],[4.8,2.72,-2.05,Math.PI]],
+sleep:[[1.15,3.28,-2.65,Math.PI/2],[2.05,3.28,-2.65,Math.PI/2]],
+bath:[[4.45,.5,2.6,0],[3.45,0,2.6,.9]]};
+const labels={work:'工作',read:'讀書',eat:'吃飯',game:'玩耍',sleep:'睡覺',bath:'洗香香'};
+let target=spots.work,knock=0,knockWho=null;
+const ui=document.getElementById('ui');
+Object.keys(spots).forEach(k=>{const b=document.createElement('button');b.textContent=labels[k];b.dataset.s=k;
+b.onclick=()=>setStatus(k);ui.append(b)});
+const dayBtn=document.createElement('button');dayBtn.textContent='夜晚';let night=false;
+dayBtn.onclick=()=>{night=!night;dayBtn.textContent=night?'白天':'夜晚';
+sun.intensity=night?.25:2.7;sun.color.set(night?0x9db8e8:0xffe2b0);
+bounce.intensity=night?.22:.8;s.background.set(night?0x2b3048:0xefe7da);
+lamps.forEach(L=>L.intensity*=night?1.9:1/1.9)};ui.append(dayBtn);
+function setStatus(k){target=spots[k];
+ui.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.s===k))}
+setStatus('work');
+A.position.set(-4.15,0,-1.95);B.position.set(-2.65,0,-1.95);
+const ray=new T.Raycaster(),mouse=new T.Vector2();let downAt=null;
+addEventListener('pointerdown',e=>downAt=[e.clientX,e.clientY,Date.now()]);
+addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;
+mouse.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(mouse,cam);
+const hit=ray.intersectObjects([A,B],true)[0];
+if(hit){let o=hit.object;while(o.parent&&o!==A&&o!==B)o=o.parent;knockWho=o;knock=1}});
 let t=0;
-function loop(){requestAnimationFrame(loop);t+=.016;fan.rotation.z+=.35;
+function loop(){requestAnimationFrame(loop);t+=.016;fan.rotation.z+=.4;
 [[A,target[0]],[B,target[1]]].forEach(([g,p],i)=>{
-g.position.x+=(p[0]-g.position.x)*.045;g.position.z+=(p[2]-g.position.z)*.045;
-const gy=p[1]+Math.abs(Math.sin(t*7+i*2))*.05*(Math.hypot(p[0]-g.position.x,p[2]-g.position.z)>.08?1:.25);
-g.position.y+=(gy-g.position.y)*.12;
-let d=p[3]-g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));g.rotation.y+=d*.06});
+const dx=p[0]-g.position.x,dz=p[2]-g.position.z,dist=Math.hypot(dx,dz);
+g.position.x+=dx*.04;g.position.z+=dz*.04;
+let hop=Math.abs(Math.sin(t*7+i*2))*(dist>.1?.09:.018);
+if(knock>0&&knockWho===g){hop+=Math.sin(knock*Math.PI)*.34;g.rotation.z=Math.sin(knock*Math.PI*4)*.14}
+else g.rotation.z*=.8;
+g.position.y+=(p[1]+hop-g.position.y)*.14;
+let d=(dist>.25?Math.atan2(dx,dz):p[3])-g.rotation.y;
+d=Math.atan2(Math.sin(d),Math.cos(d));g.rotation.y+=d*.07});
+if(B.userData.tail)B.userData.tail.rotation.y=Math.sin(t*6)*.5;
+if(knock>0)knock=Math.max(0,knock-.022);
 r.render(s,cam)}
 loop();
-addEventListener('resize',()=>{r.setSize(innerWidth,innerHeight)});
-window.__setStatus=setStatus;
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});
+window.__setStatus=setStatus;window.__night=()=>dayBtn.onclick();
 </script>
